@@ -1,6 +1,7 @@
 <script>
-  import { onMount } from 'svelte';
+  import { onMount, onDestroy } from 'svelte';
   import { invoke } from '@tauri-apps/api/core';
+  import { listen } from '@tauri-apps/api/event';
   import { Download, X, RefreshCw } from '@lucide/svelte';
   import { locale } from '../stores/locale';
 
@@ -9,10 +10,22 @@
   let downloadProgress = 0;
   let showUpdateModal = false;
   let checkingUpdates = false;
+  let unlistenProgress;
 
   onMount(async () => {
+    // Слушаем прогресс загрузки
+    unlistenProgress = await listen('download-progress', (event) => {
+      downloadProgress = event.payload;
+    });
+
     // Проверяем обновления при запуске
     await checkForUpdates();
+  });
+
+  onDestroy(() => {
+    if (unlistenProgress) {
+      unlistenProgress();
+    }
   });
 
   async function checkForUpdates() {
@@ -31,21 +44,31 @@
   }
 
   async function installUpdate() {
+    if (!updateAvailable || !updateAvailable.download_url) {
+      console.error('No download URL available');
+      return;
+    }
+
     downloading = true;
     downloadProgress = 0;
 
     try {
-      // Здесь будет логика скачивания через Tauri
-      // Пока симуляция
-      for (let i = 0; i <= 100; i += 10) {
-        downloadProgress = i;
-        await new Promise(resolve => setTimeout(resolve, 300));
-      }
+      // Скачиваем обновление
+      const installerPath = await invoke('download_update', {
+        url: updateAvailable.download_url
+      });
 
-      // После загрузки перезапускаем приложение
-      window.location.reload();
+      // Устанавливаем и перезапускаем приложение
+      await invoke('install_update', {
+        installerPath
+      });
     } catch (error) {
       console.error('Failed to install update:', error);
+      alert($locale === 'en' 
+        ? 'Failed to download update. Please try again later.' 
+        : $locale === 'ru' 
+        ? 'Не удалось скачать обновление. Попробуйте позже.' 
+        : 'Не вдалося завантажити оновлення. Спробуйте пізніше.');
       downloading = false;
     }
   }

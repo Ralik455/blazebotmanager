@@ -126,17 +126,91 @@ async fn check_for_updates() -> Result<Option<UpdateInfo>, String> {
     let current_version = env!("CARGO_PKG_VERSION");
     
     if latest_version > current_version {
+        // Ищем .exe файл в assets
+        let download_url = release["assets"]
+            .as_array()
+            .and_then(|assets| {
+                assets.iter().find(|asset| {
+                    asset["name"].as_str().unwrap_or("").ends_with(".exe")
+                })
+            })
+            .and_then(|asset| asset["browser_download_url"].as_str())
+            .unwrap_or("")
+            .to_string();
+        
         Ok(Some(UpdateInfo {
             version: latest_version.to_string(),
-            download_url: release["assets"][0]["browser_download_url"]
-                .as_str()
-                .unwrap_or("")
-                .to_string(),
+            download_url,
             notes: release["body"].as_str().unwrap_or("").to_string(),
         }))
     } else {
         Ok(None)
     }
+}
+
+#[tauri::command]
+async fn download_update(
+    url: String,
+    app_handle: tauri::AppHandle,
+) -> Result<String, String> {
+    use std::io::Write;
+    
+    let client = reqwest::Client::builder()
+        .user_agent("BlazeBotManager")
+        .build()
+        .map_err(|e| e.to_string())?;
+    
+    let response = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    
+    let total_size = response.content_length().unwrap_or(0);
+    
+    // Сохраняем во временную папку
+    let temp_dir = std::env::temp_dir();
+    let file_path = temp_dir.join("BlazeBotManager_Setup.exe");
+    
+    let mut file = std::fs::File::create(&file_path).map_err(|e| e.to_string())?;
+    let mut downloaded: u64 = 0;
+    let mut stream = response.bytes_stream();
+    
+    use futures_util::StreamExt;
+    
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.map_err(|e| e.to_string())?;
+        file.write_all(&chunk).map_err(|e| e.to_string())?;
+        downloaded += chunk.len() as u64;
+        
+        // Отправляем прогресс
+        let progress = if total_size > 0 {
+            (downloaded as f64 / total_size as f64 * 100.0) as u32
+        } else {
+            0
+        };
+        
+        let _ = app_handle.emit_all("download-progress", progress);
+    }
+    
+    Ok(file_path.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn install_update(installer_path: String, app_handle: tauri::AppHandle) -> Result<(), String> {
+    // Запускаем установщик
+    std::process::Command::new("cmd")
+        .args(&["/C", "start", "", &installer_path])
+        .spawn()
+        .map_err(|e| e.to_string())?;
+    
+    // Даём время запуститься установщику
+    tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
+    
+    // Закрываем приложение
+    app_handle.exit(0);
+    
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -171,7 +245,9 @@ pub fn run() {
             drop_item,
             check_nodejs_installed,
             get_nodejs_version,
-            check_for_updates
+            check_for_updates,
+            download_update,
+            install_update
         ])
         .run(tauri::generate_context!())
         .expect("error while building tauri application");
