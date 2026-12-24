@@ -1,0 +1,108 @@
+/* ============================================================
+   ANIMATIONS - Оптимизированные переходы
+   GPU-ускоренные анимации с минимальными амплитудами
+============================================================ */
+
+:root {
+  /* Easing curves */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Fade In - только opacity */
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Мягкие сдвиги (6-8px) */
+@keyframes slideInUp {
+  from {
+    transform: translate3d(0, 6px, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+@keyframes slideInDown {
+  from {
+    transform: translate3d(0, -6px, 0);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+  }
+}
+
+/* Минимальный scale (0.975-0.985) */
+@keyframes scaleIn {
+  from {
+    transform: scale(0.985);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+/* Modal Content - комбо scale + translate */
+@keyframes modalSlideIn {
+  from {
+    transform: translate3d(0, 8px, 0) scale(0.975);
+    opacity: 0;
+  }
+  to {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+/* Shake - только для ошибок, 1 цикл */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+/* Pulse для переходных состояний - НЕ анимируем box-shadow */
+@keyframes pulseRing {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+/* Spin для loaders */
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Reduced motion - короткий opacity без движения */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  
+  @keyframes fadeIn { to { opacity: 1; } }
+  @keyframes slideInUp { to { opacity: 1; } }
+  @keyframes slideInDown { to { opacity: 1; } }
+  @keyframes scaleIn { to { opacity: 1; } }
+  @keyframes modalSlideIn { to { opacity: 1; } }
+  @keyframes pulseRing { to { opacity: 0; } }
+}
+
